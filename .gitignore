@@ -40,3 +40,7 @@ AGENT_PLAYBOOK.md
 HANDOFF.md
 .claude/
 .vscode/
+
+setup/src-tauri/target/
+setup/src-tauri/gen/
+branding/icon.html

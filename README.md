@@ -1,4 +1,4 @@
-# Virtual Office
+# Virtual House
 
 A Tauri + React + TypeScript desktop app: a pixel-art office where AI agents work, take breaks and ask for approval.
 

@@ -61,9 +61,9 @@ function UpdateWindow({ s }: { s: Extract<State, { phase: 'working' }> }) {
   const on = new Set(order.slice(0, Math.round(s.percent / 100 * order.length)));
   const mib = (n: number) => (n / 1048576).toFixed(1);
   return (
-    <div className="update-window" role="dialog" aria-label="Updating Virtual Office">
+    <div className="update-window" role="dialog" aria-label="Updating Virtual House">
       <div className="update-card">
-        <strong>Updating Virtual Office to {s.version}</strong>
+        <strong>Updating Virtual House to {s.version}</strong>
         <p>{s.handoff ? 'Download complete. Starting the installer…' : 'Downloading the update. The app restarts when it is done.'}</p>
         <div className="update-grid">{Array.from({ length: COLS * ROWS }, (_, i) => <i key={i} className={on.has(i) ? 'on' : ''} />)}</div>
         <div className="update-meta"><b>{s.percent}%</b><span>{s.total ? `${mib(s.got)} of ${mib(s.total)} MiB` : `${mib(s.got)} MiB`}</span></div>
@@ -82,7 +82,12 @@ export function UpdateWatcher() {
     const again = window.setInterval(run, 4 * 3600 * 1000);
     return () => { window.clearTimeout(first); window.clearInterval(again); };
   }, []);
-  return s.phase === 'working' ? <UpdateWindow s={s} /> : null;
+  const [later, setLater] = useState('');
+  if (s.phase === 'working') return <UpdateWindow s={s} />;
+  if (s.phase === 'available' && later !== s.version) return (
+    <div className="toasts"><div className="toast"><div className="tt"><b>Virtual House {s.version}</b> is available</div><div className="tn">Update now, or later from the sidebar.</div><div className="tb"><button type="button" className="primary" onClick={() => void startUpdate()}>Update now</button><button type="button" onClick={() => setLater(s.version)}>Later</button></div></div></div>
+  );
+  return null;
 }
 
 /** The sidebar footer: version, a button to check, and the Update now button when a release exists. */
@@ -96,7 +101,7 @@ export function UpdateBar() {
     : s.phase === 'available' ? `Version ${s.version} is available.` : s.phase === 'failed' ? `Could not check${s.message ? ': ' + s.message.slice(0, 80) : '.'}` : 'Updates come from GitHub releases.';
   return (
     <div className={'upd' + (s.phase === 'available' ? ' new' : '')}>
-      <div><b>{version ? `v${version}` : 'Virtual Office'}</b><span>{label}</span></div>
+      <div><b>{version ? `v${version}` : 'Virtual House'}</b><span>{label}</span></div>
       {s.phase === 'available'
         ? <button type="button" className="primary" onClick={() => void startUpdate()}>Update now</button>
         : <button type="button" disabled={busy} onClick={() => void checkForUpdate()}>Check</button>}

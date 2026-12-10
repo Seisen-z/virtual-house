@@ -1,4 +1,4 @@
-// Backend for Virtual Office.
+// Backend for Virtual House.
 //  1. Watches Claude Code transcripts (~/.claude/projects/**/*.jsonl) and emits one `claude-activity` event per tool call.
 //  2. Runs coding-agent CLI sessions (Claude Code, Codex, Qwen, Kimi, custom) in a folder the user picked, streaming their output.
 // Everything stays on this machine: events go only to the app's own window. No credentials are read or stored here;

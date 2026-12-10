@@ -20,7 +20,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            setup/src-tauri
       - run: npm ci
       - run: npx tsc --noEmit
       - uses: tauri-apps/tauri-action@v0
@@ -30,8 +32,48 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "Virtual Office ${{ github.ref_name }}"
-          releaseBody: "Install Virtual Office with the setup file below. Existing installs update themselves."
+          releaseName: "Virtual House ${{ github.ref_name }}"
+          releaseBody: "Install Virtual House with Virtual-House.exe below. Existing installs update themselves."
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+      - name: Build Virtual House Setup (branded installer that carries the real installer)
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          nsis=$(ls "$PWD"/src-tauri/target/release/bundle/nsis/*-setup.exe | head -n 1)
+          oldname=$(basename "$nsis")
+          export VIRTUAL_HOUSE_INSTALLER="$nsis"
+          export VIRTUAL_HOUSE_INSTALLED_BYTES=$(stat -c%s "$(ls "$PWD"/src-tauri/target/release/*.exe | head -n 1)")
+          (cd setup && npx tauri build --no-bundle)
+          mkdir installer-out
+          cp setup/src-tauri/target/release/virtual-house-setup.exe "installer-out/Virtual-House.exe"
+          # The updater downloads this same file, so it is signed with the updater key.
+          npx tauri signer sign "installer-out/Virtual-House.exe"
+          echo "SIG=$(cat installer-out/Virtual-House.exe.sig)" >> "$GITHUB_ENV"
+      - name: Publish Virtual-House.exe only, and point the updater at it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p latest.json -D installer-out
+          node -e '
+            const fs = require("fs");
+            const file = "installer-out/latest.json";
+            const json = JSON.parse(fs.readFileSync(file, "utf8"));
+            const target = Object.values(json.platforms).filter((p) => p.url.endsWith("-setup.exe") || /setup\.exe$/.test(p.url));
+            if (!target.length) throw new Error("installer not found in latest.json");
+            for (const p of target) {
+              p.url = p.url.replace(/[^/]+$/, "Virtual-House.exe");
+              p.signature = process.env.SIG;
+            }
+            fs.writeFileSync(file, JSON.stringify(json, null, 2));
+          '
+          gh release upload "$TAG" installer-out/Virtual-House.exe installer-out/latest.json --clobber -R "$GITHUB_REPOSITORY"
+          # remove the plain installer so the release holds Virtual-House.exe only
+          for a in $(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -E 'setup\.exe(\.sig)?$' || true); do
+            gh release delete-asset "$TAG" "$a" -y -R "$GITHUB_REPOSITORY"
+          done

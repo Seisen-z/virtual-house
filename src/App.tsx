@@ -257,7 +257,7 @@ export default function App() {
     <div className="app">
       <aside className="side">
         <header>
-          <h1>Virtual Office</h1>
+          <h1>Virtual House</h1>
           <span className="badge live">Live</span>
         </header>
         <div className="tools">
