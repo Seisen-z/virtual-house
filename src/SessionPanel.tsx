@@ -113,7 +113,7 @@ export default function SessionPanel({ settings, setSettings, running, onDoc, on
   const [showHist, setShowHist] = useState(false);
   const [mode, setMode] = useState<'build' | 'ask' | 'auto'>('build');
   const cur = history.find(h => h.id === currentId);
-  const ask = useAsk(settings, cur?.provider === 'claude' && cur.confirmed && cur.folder === settings.folder ? cur.id : null);
+  const ask = useAsk(settings, cur?.provider === 'claude' && cur.confirmed && cur.folder === settings.folder ? cur.id : null, currentId ?? 'new:' + settings.folder);
   const asking = mode === 'ask';
   
   const logRef = useRef<HTMLDivElement>(null);

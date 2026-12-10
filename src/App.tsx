@@ -6,6 +6,7 @@ import { askRunIds, mapActivity, startLive, type LiveEvent } from './live';
 import { UpdateWatcher, UpdateBar } from './Updates';
 import { Progress, DocView, type Step, type Block } from './Progress';
 import { ShotsDock, ShotLightbox, ReviewModal, UI_FILE, type Review, type Shot } from './UiReview';
+import { forgetAsk } from './useAsk';
 import SessionPanel, { type LogLine, type Limits } from './SessionPanel';
 import { mcpPlan, parseMcpList, type McpServer } from './mcp';
 import { loadHistory, saveHistory, newId, fmtTok, type HistoryItem } from './history';
@@ -237,7 +238,7 @@ export default function App() {
     setSettings(n); saveSettings(n); setLog(h.log); setCurrentId(h.id);
   };
   const newSession = () => { setLog([]); setCurrentId(null); };
-  const deleteSession = (id: string) => { setHistory(h => saveHistory(h.filter(x => x.id !== id))); if (id === currentId) { setLog([]); setCurrentId(null); } };
+  const deleteSession = (id: string) => { forgetAsk(id); setHistory(h => saveHistory(h.filter(x => x.id !== id))); if (id === currentId) { setLog([]); setCurrentId(null); } };
   startRef.current = startSession;
   const stopSession = async () => {
     if (runId === null) return; const id = runId; queuedRef.current = ''; setQueued('');
