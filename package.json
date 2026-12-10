@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "sync:rules": "node scripts/sync-seisen-rules.cjs",
-    "release": "node scripts/release.cjs"
+    "release": "node scripts/release.cjs",
+    "publish-release": "node scripts/publish-release.cjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
