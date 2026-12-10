@@ -1,0 +1,7 @@
+{
+  "potassium": ["game-inspector", "script-engineer", "script-tester-publisher"],
+  "claude.ai Figma": ["ux-researcher", "ui-designer", "ui-prototyper", "design-system-a11y", "frontend-developer"],
+  "claude.ai Google Drive": ["technical-writer", "product-manager", "business-analyst"],
+  "claude.ai Claude Docs": ["technical-writer"],
+  "vs": ["mobile-specialist", "exploratory-qa"]
+}
