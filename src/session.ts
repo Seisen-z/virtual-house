@@ -3,7 +3,7 @@ import { type McpSettings, type McpPlan, defaultMcp, mcpAgentNote, mcpOrchestrat
 import { PROVIDERS, customProvider, type Provider } from './providers';
 import agentDefs from './agentDefs.json';
 import seisenMap from './seisenMap.json';
-import projectMd from '../PROJECT.md?raw';   // bundled at build time: dev and production builds both carry the exact file
+import projectMd from './PROJECT.md?raw';   // bundled at build time: dev and production builds both carry the exact file
 
 export interface CustomProviderDef { id: string; name: string; command: string; args: string }
 export interface SessionSettings {

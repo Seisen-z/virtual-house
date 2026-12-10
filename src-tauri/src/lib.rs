@@ -276,7 +276,7 @@ mod seisen_rules;
 /// The company rules (PROJECT.md) and the Seisen Hub rules are compiled into the program (see build.rs); the backend reads them from memory.
 #[tauri::command]
 fn read_rules() -> Docs {
-    Docs { project: include_str!("../../PROJECT.md").to_string(), rules: seisen_rules::RULES.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect() }
+    Docs { project: include_str!("../../src/PROJECT.md").to_string(), rules: seisen_rules::RULES.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect() }
 }
 
 /// `claude mcp list`: the servers the CLI knows about, with their connection status.
