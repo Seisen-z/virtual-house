@@ -102,7 +102,7 @@ export interface FeedEvent { t: number; from: number; to: number; text: string; 
 export const feed: FeedEvent[] = [];
 export const say = (from: number, to: number, text: string, kind: FeedEvent['kind']) => { feed.unshift({ t: Date.now(), from, to, text, kind }); if (feed.length > 80) feed.pop(); };
 
-export const world = { mode: 'live' as 'sim' | 'live' };
+export const world = { mode: 'live' as 'sim' | 'live', hold: new Set<number>() };   // hold: agents whose delegated task is still in progress; they stay at their desk
 
 // ------------------------------------------------------------------ helpers
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -324,7 +324,7 @@ export function stepAgents(agents: Agent[], dtMs: number, now: number) {
       continue;
     }
     // ---- live-mode wake-up ----
-    if (world.mode === 'live' && now < a.liveUntil && (a.phase === 'idle' || a.phase === 'break')) {
+    if (world.mode === 'live' && (now < a.liveUntil || world.hold.has(a.id)) && (a.phase === 'idle' || a.phase === 'break')) {
       if (a.phase === 'idle' && a.seatedAt === a.seat) a.phase = 'work'; else if (a.phase === 'break') goDesk(a, 'work');
     }
     switch (a.phase) {
@@ -341,7 +341,7 @@ export function stepAgents(agents: Agent[], dtMs: number, now: number) {
       case 'work':
         a.pose = 'type'; a.dir = 'up'; a.held = 'none'; a.icon = null; a.status = 'working';
         if (world.mode === 'live') {
-          a.line = a.liveLine; if (now >= a.liveUntil) { a.phase = 'idle'; a.until = now + rnd(4000, 9000); }
+          a.line = a.liveLine || 'Working on the task'; if (now >= a.liveUntil && !world.hold.has(a.id)) { a.phase = 'idle'; a.until = now + rnd(4000, 9000); }
           break;
         }
         if (now >= a.taskUntil) { a.task = pick(a.tasks); a.taskUntil = now + rnd(3500, 6500); }

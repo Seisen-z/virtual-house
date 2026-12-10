@@ -241,3 +241,11 @@ html, body, #root { background: #1a1a18; color: #e7e5e0; font-family: system-ui,
 .update-meta{display:flex;justify-content:space-between;align-items:baseline;margin-top:18px}.update-meta b{font-size:26px;color:#e6e4dc}.update-meta span{color:#9a9890;font-size:13px}
 
 .ev .msg{white-space:nowrap}
+
+.ask{position:fixed;right:18px;bottom:18px;z-index:40;width:360px;height:480px;max-height:70vh;display:flex;flex-direction:column;background:#262624;border:1px solid #3a3a37;border-radius:16px;box-shadow:0 14px 40px #000a;color:#e6e4dc;font-size:13px}
+.ask-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #3a3a37}.ask-head span{flex:1;color:#8b887f;font-size:11px}
+.ask-head button,.ask-in button{background:#33332f;border:1px solid #45453f;color:#e6e4dc;border-radius:8px;padding:3px 9px;cursor:pointer}
+.ask-body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}.ask-empty{color:#8b887f;margin:auto;text-align:center;padding:0 12px}
+.ask-m{white-space:pre-wrap;line-height:1.45;padding:7px 10px;border-radius:10px;max-width:92%}.ask-m.user{align-self:flex-end;background:#3a3a37}.ask-m.ai{background:transparent}.ask-m.err{color:#ff8a80}.ask-m.dim{color:#8b887f}
+.ask-in{display:flex;gap:8px;padding:10px;border-top:1px solid #3a3a37}.ask-in textarea{flex:1;resize:none;background:transparent;border:0;outline:0;color:#f1efe9;font:inherit}.ask-in button:disabled{opacity:.4}
+.modes{display:flex;gap:4px;align-items:center}.modes button{background:transparent;border:1px solid #3a3a37;color:#9a9890;border-radius:999px;padding:2px 12px;font-size:12px;cursor:pointer}.modes button.on{background:#3a3a37;color:#f1efe9}.modes .newchat{margin-left:auto;border-color:transparent}

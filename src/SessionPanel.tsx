@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { allServers, stateOf, type McpServer, type McpState } from './mcp';
 import { ago, fmtTok, type HistoryItem } from './history';
-import { allProviders, saveSettings, type SessionSettings } from './session';
+import { useAsk } from './useAsk';
+import { autopilotTask, allProviders, saveSettings, type SessionSettings } from './session';
 
 export interface Limit { util: number; resetsAt: number }
 export interface Limits { five?: Limit; week?: Limit }
@@ -110,7 +111,10 @@ export default function SessionPanel({ settings, setSettings, running, onDoc, on
   const [msg, setMsg] = useState('');
   const [menu, setMenu] = useState<Menu>(null);
   const [showHist, setShowHist] = useState(false);
+  const [mode, setMode] = useState<'build' | 'ask' | 'auto'>('build');
   const cur = history.find(h => h.id === currentId);
+  const ask = useAsk(settings, cur?.provider === 'claude' && cur.confirmed && cur.folder === settings.folder ? cur.id : null);
+  const asking = mode === 'ask';
   
   const logRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -146,7 +150,8 @@ export default function SessionPanel({ settings, setSettings, running, onDoc, on
   };
 
   const needsFolder = !settings.folder;
-  const blocked = needsFolder || !task.trim() || (perm.danger && !bypassOk) || (status !== null && !status.installed);
+  const auto = mode === 'auto';
+  const blocked = needsFolder || (!auto && !task.trim()) || (perm.danger && !bypassOk) || (status !== null && !status.installed);
   const why = needsFolder ? 'Choose a folder first' : perm.danger && !bypassOk ? 'Confirm bypass first' : status && !status.installed ? 'CLI not installed' : '';
   const [hideHand, setHideHand] = useState('');
   useEffect(() => { if (prefill) { setTask(prefill); onPrefillUsed?.(); taRef.current?.focus(); } /* eslint-disable-next-line */ }, [prefill]);
@@ -163,7 +168,11 @@ export default function SessionPanel({ settings, setSettings, running, onDoc, on
     const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
   };
-  const send = () => { if (!blocked && task.trim()) { onRun(task); setTask(''); } };
+  const send = () => {
+    if (asking) { if (!needsFolder && task.trim() && !ask.busy) { void ask.send(task); setTask(''); } return; }
+    if (!blocked) { if (auto && settings.prodUrl?.trim()) { const need = ['WebFetch', 'Bash(curl:*)'].filter(x => !(settings.allow ?? []).includes(x)); if (need.length) set({ allow: [...(settings.allow ?? []), ...need] }); }
+      onRun(auto ? autopilotTask(task, settings.prodUrl ?? '') : task); setTask(''); }
+  };
   const acct = accountText(status, msg, inTauri);
   const toggle = (m: Menu) => setMenu(menu === m ? null : m);
 
@@ -202,6 +211,13 @@ export default function SessionPanel({ settings, setSettings, running, onDoc, on
         {limits?.five && <Meter label="5 h" pct={limits.five.util * 100} tip={`5-hour limit, resets in ${resetIn(limits.five.resetsAt)}`} />}
         {limits?.week && <Meter label="Week" pct={limits.week.util * 100} tip={`Weekly limit, resets in ${resetIn(limits.week.resetsAt)}`} />}
       </div>
+      {asking ? (
+      <div className="convo">
+        {!ask.msgs.length && <div className="empty"><span className="orb big" aria-hidden /><h2>Ask anything</h2><p>{ask.shared ? 'Same context as the Build session: ask what is happening, what went wrong or what if. Build keeps running while you ask.' : 'Questions and normal conversation. Start a Build session and this page will share its context.'} Nothing here starts agents or changes files.</p></div>}
+        {ask.msgs.map((m, i) => <div key={i} className={'msg ' + (m.role === 'user' ? 'user' : m.role === 'err' ? 'err' : 'agent')} style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>)}
+        {ask.busy && <div className="msg working"><i className="pulse" />Thinking…</div>}
+      </div>
+      ) : (
       <div className="convo" ref={logRef}>
         {log.length === 0 && !running && (
           <div className="empty"><span className="orb big" aria-hidden /><h2>What should the agents build?</h2><p>Pick a folder, a model and a permission mode below, then describe the task. You’ll watch the 25 agents work in the office while their messages appear here.</p></div>
@@ -210,16 +226,20 @@ export default function SessionPanel({ settings, setSettings, running, onDoc, on
         {queued && <div className="msg user queued">{queued}<small>queued — sends when the agents finish</small></div>}
         {running && <div className="msg working"><i className="pulse" />{working || 'Agents working…'}</div>}
       </div>
+      )}
       </>
       )}
 
       {ctx && ctx.used / ctx.window >= 0.6 && hideHand !== (currentId ?? '') && (
         <div className="hand-banner"><span>Context is {Math.round(ctx.used / ctx.window * 100)}% full. A fresh session keeps the agents sharp.</span><button type="button" className="primary" disabled={running} onClick={onHandoff}>Hand off</button><button type="button" className="icon" aria-label="Dismiss" onClick={() => setHideHand(currentId ?? '')}>×</button></div>
       )}
-      <div className={'composer' + (running ? ' busy' : '')}>
-        <textarea ref={taRef} rows={2} value={task} placeholder={running ? 'Type a follow-up — it is sent when the agents finish…' : needsFolder ? 'Choose a folder below, then describe what the agents should build…' : cur?.confirmed ? 'Reply to continue this session…' : 'Describe a task for the agents…'}
+      <div className={'composer' + ((asking ? ask.busy : running) ? ' busy' : '')}>
+        <div className="modes"><button type="button" className={mode === 'build' ? 'on' : ''} onClick={() => setMode('build')}>Build{running && asking ? ' ●' : ''}</button><button type="button" className={auto ? 'on' : ''} onClick={() => setMode('auto')} title="The agents check the site, fix errors and improve it on their own while you are away">Auto</button><button type="button" className={asking ? 'on' : ''} onClick={() => setMode('ask')}>Ask</button>{asking && ask.msgs.length > 0 && <button type="button" className="newchat" onClick={ask.clear}>New chat</button>}</div>
+        <textarea ref={taRef} rows={2} value={task} placeholder={auto ? 'Optional: what should they focus on? Leave empty and they decide, then press send and go AFK.' : asking ? (needsFolder ? 'Choose a folder below, then ask a question…' : 'Ask a question or just chat…') : running ? 'Type a follow-up — it is sent when the agents finish…' : needsFolder ? 'Choose a folder below, then describe what the agents should build…' : cur?.confirmed ? 'Reply to continue this session…' : 'Describe a task for the agents…'}
           onChange={e => setTask(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } else if (e.key === 'ArrowUp' && !task) { const last = [...log].reverse().find(l => l.kind === 'user'); if (last) { e.preventDefault(); setTask(last.text); } } }} />
 
+        {auto && <input className="pin" value={settings.prodUrl ?? ''} onChange={e => set({ prodUrl: e.target.value })} placeholder="Production URL to audit too (optional), e.g. https://mysite.com" />}
+        {auto && perm.id === 'manual' && <div className="note">Auto edits files while you are away, so Manual mode would block every edit. <button type="button" className="primary" onClick={() => set({ perms: { ...settings.perms, [p.id]: 'acceptEdits' } })}>Use Accept edits</button></div>}
         {perm.danger && (
           <label className="warn"><input type="checkbox" checked={bypassOk} onChange={e => setBypassOk(e.target.checked)} /> Bypass is on: agents can change or delete files in this folder without asking. I understand.</label>
         )}
@@ -313,7 +333,7 @@ export default function SessionPanel({ settings, setSettings, running, onDoc, on
           </div>
 
           {running && <button type="button" className="send stop" onClick={onStop} aria-label="Stop" title="Stop the agents">{I.stop}</button>}
-          <button type="button" className="send" disabled={blocked || !task.trim()} onClick={send} aria-label="Send" title={why || (running ? 'Queue (Enter)' : 'Run (Enter)')}>{I.up}</button>
+          <button type="button" className="send" disabled={blocked || (!auto && !task.trim())} onClick={send} aria-label="Send" title={why || (running ? 'Queue (Enter)' : 'Run (Enter)')}>{I.up}</button>
         </div>
       </div>
     </div>

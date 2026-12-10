@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { avatarCanvas } from './art';
 import { Renderer } from './world/render';
 import { ROLES, STAGE_NAMES, applyLive, approve, createAgents, feed, flagNeeds, statusColor, stepAgents, world, say, type Agent } from './world/sim';
-import { mapActivity, startLive, type LiveEvent } from './live';
+import { askRunIds, mapActivity, startLive, type LiveEvent } from './live';
 import { UpdateWatcher, UpdateBar } from './Updates';
 import { Progress, DocView, type Step, type Block } from './Progress';
 import { ShotsDock, ShotLightbox, ReviewModal, UI_FILE, type Review, type Shot } from './UiReview';
@@ -63,6 +63,8 @@ export default function App() {
   };
   const [, setReviews] = useState<Review[]>([]);
   const [steps, setSteps] = useState<Step[]>([]);
+  // an agent whose task is still in progress stays at its desk until its step is done or the session ends
+  useEffect(() => { world.hold = new Set(runId === null ? [] : steps.filter(x => x.state === 'work').map(x => x.idx)); }, [steps, runId]);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [docOpen, setDocOpen] = useState<{ name: string; text: string | null; err: string } | null>(null);
   const [prefill, setPrefill] = useState('');
@@ -133,6 +135,7 @@ export default function App() {
       // while a session started here is running, its own stream already reports every call: ignore the duplicate from the transcript file
       if (ev.source === 'transcript' && runFolder.current && ev.project === runFolder.current) return;
       const idx = ev.agent;
+      if (idx < 0) return;   // unknown agent: show nothing rather than guess a role
       const a = agentsRef.current[idx];
       applyLive(a, ev.detail, performance.now() + offsetRef.current);
       say(idx, -1, `${ev.tool}: ${ev.detail}${ev.mapped ? '  (mapped by file type)' : ''}`, 'live');
@@ -162,6 +165,7 @@ export default function App() {
       const { listen } = await import('@tauri-apps/api/event');
       const reg = (u: () => void) => { if (dead) u(); else unlisten.push(u); };
       reg(await listen<{ id: number; stream: string; text: string; parent?: string | null }>('session-line', e => {
+        if (askRunIds.has(e.payload.id)) return;
         const k = e.payload.stream === 'err' ? 'err' : e.payload.stream === 'agent' ? 'agent' : 'out';
         // the CLI creates the session as soon as it starts (or already has it): later turns must --resume, even if this run was stopped or failed
         if (e.payload.stream === 'agent') confirmRun();
@@ -175,23 +179,25 @@ export default function App() {
         limitsRef.current = n; setLimits(n); localStorage.setItem('vo.limits', JSON.stringify(n));
       }));
       reg(await listen<{ id: number; used: number }>('session-ctx', e => {
+        if (askRunIds.has(e.payload.id)) return;
         const r = runSid.current; if (!r) return;
         setHistory(h => h.map(x => x.id === r ? { ...x, ctx: { used: e.payload.used, window: x.ctx?.window ?? 200000 } } : x));
       }));
       reg(await listen<{ id: number; isError: boolean; text: string; denials?: { tool_name: string; tool_input?: { file_path?: string; command?: string } }[]; cost?: number; turns?: number; usage?: Record<string, number>; window?: number }>('session-result', e => {
+        if (askRunIds.has(e.payload.id)) return;
         const r = e.payload; const now = performance.now() + offsetRef.current; if (!r.isError) confirmRun();
         const rs = runSid.current; if (rs && r.window) setHistory(h => h.map(x => x.id === rs ? { ...x, ctx: { used: x.ctx?.used ?? 0, window: r.window! } } : x));
         const used5 = start5.current !== null && limitsRef.current?.five ? Math.round((limitsRef.current.five.util - start5.current) * 100) : null;
         addRunLog('result', `${r.isError ? 'Finished with an error' : 'Finished'}${r.turns ? ` · ${r.turns} turns` : ''}${r.usage ? ` · ${fmtTok(Object.entries(r.usage).filter(([k]) => /tokens$/.test(k)).reduce((a, [, v]) => a + (+v || 0), 0))} tokens` : ''}${used5 !== null && used5 > 0 ? ` · ~${used5}% of your 5-hour limit` : ''}${r.cost && !limitsRef.current ? ` · $${r.cost.toFixed(2)}` : ''}${r.isError && r.text ? `: ${String(r.text).slice(0, 300)}` : ''}`, r.id);
         for (const d of r.denials ?? []) {
           const detail = d.tool_input?.file_path ?? d.tool_input?.command ?? d.tool_name;
-          const m = mapActivity({ session: '', project: '', sidechain: false, tool: d.tool_name, subagent: null, detail: String(detail), path: d.tool_input?.file_path ?? null, ts: 0, source: 'stdout' });
+          const m = mapActivity({ session: '', project: '', sidechain: false, tool: d.tool_name, subagent: null, detail: String(detail), path: d.tool_input?.file_path ?? null, ts: 0, source: 'stdout' }); if (m.agent < 0) m.agent = 0;   // blocked-tool notice needs a seat: use the first agent
           flagNeeds(agentsRef.current[m.agent], `Blocked: ${d.tool_name} ${String(detail).slice(0, 40)}`, now);
           { const tn = d.tool_name; const cmd = String(d.tool_input?.command ?? ''); setBlocks(l => [...l, { id: Date.now() + l.length, idx: m.agent, who: `${String(m.agent + 1).padStart(2, '0')} ${ROLES[m.agent].role}`, tool: tn, detail: String(detail).slice(-50), pattern: tn === 'Bash' && cmd ? `Bash(${cmd.trim().split(/\s+/)[0]}:*)` : tn }]); }
           say(m.agent, -1, `Needs your approval: ${d.tool_name} ${String(detail).slice(0, 60)} was blocked by the permission mode. Re-run with a more permissive mode to allow it.`, 'new');
         }
       }));
-      reg(await listen<{ id: number; code: number | null }>('session-exit', e => { addRunLog('info', `Session ended (exit code ${e.payload.code ?? '?'})`, e.payload.id); runSid.current = null; runFolder.current = ''; setRunId(null); setWorking(''); setSteps(l => l.filter(x => x.state !== 'wait').map(x => x.state === 'work' ? { ...x, state: 'done' as const } : x));
+      reg(await listen<{ id: number; code: number | null }>('session-exit', e => { if (askRunIds.has(e.payload.id)) return; addRunLog('info', `Session ended (exit code ${e.payload.code ?? '?'})`, e.payload.id); runSid.current = null; runFolder.current = ''; setRunId(null); setWorking(''); setSteps(l => l.filter(x => x.state !== 'wait').map(x => x.state === 'work' ? { ...x, state: 'done' as const } : x));
         if (handoffRef.current) { handoffRef.current = false; setLog([]); setCurrentId(null); setPrefill('Continue from HANDOFF.md in this folder. Read it first, then carry on with the next steps listed there.'); } const q = queuedRef.current; if (q) { queuedRef.current = ''; setQueued(''); const rt = retryNext.current; retryNext.current = false; setTimeout(() => startRef.current(q, rt), 150); } }));
     })();
     return () => { dead = true; cancelAnimationFrame(raf); clearInterval(ui); window.removeEventListener('resize', fit); unlisten.forEach(u => u()); };
