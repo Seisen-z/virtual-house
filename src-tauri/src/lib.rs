@@ -270,19 +270,13 @@ fn provider_login(command: String, args: Vec<String>) -> Result<(), String> {
 #[derive(Serialize)]
 struct Docs { project: String, rules: Vec<(String, String)> }
 
-/// The company rules (PROJECT.md) and the Seisen Hub rules are shipped inside the app as resources; the backend reads them from there.
+// The rules live in the program itself: seisen_rules.rs is generated from the Seisen Hub Rules folder (npm run sync:rules) and PROJECT.md is included below.
+mod seisen_rules;
+
+/// The company rules (PROJECT.md) and the Seisen Hub rules are compiled into the program (see build.rs); the backend reads them from memory.
 #[tauri::command]
-fn read_rules(app: AppHandle) -> Result<Docs, String> {
-    let dir = app.path().resource_dir().map_err(|e| e.to_string())?;
-    let project = std::fs::read_to_string(dir.join("PROJECT.md")).map_err(|e| format!("PROJECT.md: {e}"))?;
-    let mut rules = Vec::new();
-    for ent in std::fs::read_dir(dir.join("seisenRules")).map_err(|e| format!("seisenRules: {e}"))?.flatten() {
-        let p = ent.path();
-        if p.extension().map_or(false, |x| x == "md") {
-            if let (Some(n), Ok(t)) = (p.file_name(), std::fs::read_to_string(&p)) { rules.push((n.to_string_lossy().to_string(), t)); }
-        }
-    }
-    Ok(Docs { project, rules })
+fn read_rules() -> Docs {
+    Docs { project: include_str!("../../PROJECT.md").to_string(), rules: seisen_rules::RULES.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect() }
 }
 
 /// `claude mcp list`: the servers the CLI knows about, with their connection status.

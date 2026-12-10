@@ -21,13 +21,6 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - name: Unpack the Seisen Hub rules into the app (they are kept as a secret, not in the repository)
-        shell: bash
-        env:
-          SEISEN_RULES_B64: ${{ secrets.SEISEN_RULES_B64 }}
-        run: |
-          echo "$SEISEN_RULES_B64" | base64 -d | tar xz -C src
-          test "$(ls src/seisenRules/*.md | wc -l)" -ge 40
       - run: npm ci
       - run: npx tsc --noEmit
       - uses: tauri-apps/tauri-action@v0
