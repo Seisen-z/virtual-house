@@ -34,3 +34,9 @@ src/seisenRules/
 .claude/settings.local.json
 legacy/
 *.key
+
+# notes for the owner, not part of the app
+AGENT_PLAYBOOK.md
+HANDOFF.md
+.claude/
+.vscode/
